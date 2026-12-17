@@ -45,8 +45,8 @@ h2 { font-size:28px; margin-bottom:30px; }
 input,textarea,select { width:100%; padding:12px; margin-bottom:12px; background:#000; border:1px solid #333; color:#fff; border-radius:6px; font-family:'Inter'; }
 .lib-item,.order-item { display:flex; justify-content:space-between; align-items:center; background:#0a0a0a; padding:20px; border-radius:10px; margin-bottom:12px; border:1px solid rgba(255,255,255,.2); gap:15px; }
 footer { text-align:center; padding:40px 20px; color:#666; font-size:13px; border-top:1px solid #111; margin-top:60px; }
-#toast { position:fixed; bottom:20px; right:20px; background:#000; color:#fff; padding:15px 25px; border:1px solid #fff; border-radius:8px; box-shadow:var(--glow); opacity:0; transition:.3s; }
-#toast.show { opacity:1; }
+footer a { color:#fff; text-decoration:none; margin:0 15px; font-family:'Unbounded'; font-size:12px; }
+footer a:hover { text-shadow:var(--glow); }
 @media(max-width:768px){
   nav { padding:10px 15px; flex-wrap:wrap; }
   .logo { font-size:16px; }
@@ -74,7 +74,7 @@ footer { text-align:center; padding:40px 20px; color:#666; font-size:13px; borde
 
 <div id="home" class="page active">
   <h1 id="site-title">ZEROLAG</h1>
-  <p class="subtitle" id="site-subtitle">ИГРЫ. ЧИТЫ. БЕЗ КОМПРОМИССОВ.</p>
+  <p class="subtitle" id="site-subtitle"></p>
   <div class="hero-text" id="site-hero"></div>
   <div style="text-align:center"><button class="btn" style="width:auto;padding:15px 40px" onclick="nav('catalog')">ВЫБРАТЬ ТОВАР</button></div>
 </div>
@@ -95,7 +95,6 @@ footer { text-align:center; padding:40px 20px; color:#666; font-size:13px; borde
     <div id="detail-desc" class="game-desc"></div>
     <div id="detail-price" class="game-price"></div>
     <div style="display:flex;gap:15px">
-      <button class="btn" onclick="buyCurrentGame()">КУПИТЬ</button>
       <button class="btn" onclick="nav('catalog')">НАЗАД</button>
     </div>
   </div>
@@ -126,18 +125,12 @@ footer { text-align:center; padding:40px 20px; color:#666; font-size:13px; borde
 </div>
 
 <footer>
-  <div style="display:flex;justify-content:center;gap:20px;margin-bottom:15px">
-    <a id="link-tg" href="#" target="_blank" style="color:#fff;text-decoration:none">TELEGRAM</a>
-    <a id="link-tt" href="#" target="_blank" style="color:#fff;text-decoration:none">TIKTOK</a>
-  </div>
-  © 2026 ZEROLAG STORE
+  <a id="link-tg" href="https://t.me/+ciGnXQ8etuo3Mzky" target="_blank">TELEGRAM</a>
+  <a id="link-tt" href="https://www.tiktok.com/@zerolag096" target="_blank">TIKTOK</a>
+  <div style="margin-top:15px">© 2026 ZEROLAG STORE</div>
 </footer>
-<div id="toast"></div>
 
 <script>
-const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-document.body.classList.add(isMobile?'mobile':'desktop');
-
 const canvas = document.getElementById('matrix');
 const ctx = canvas.getContext('2d');
 canvas.width = innerWidth; canvas.height = innerHeight;
@@ -149,28 +142,28 @@ setInterval(()=>{
 },50);
 
 let data = {};
-let currentGameId = null;
 
 async function loadData(){
   const res = await fetch('data.json?t='+Date.now());
   data = await res.json();
-  document.getElementById('site-title').innerText = data.settings.title;
-  document.getElementById('site-subtitle').innerText = data.settings.subtitle;
-  document.getElementById('site-hero').innerText = data.settings.hero;
-  document.getElementById('link-tg').href = data.settings.telegram;
-  document.getElementById('link-tt').href = data.settings.tiktok;
+  document.getElementById('site-title').innerText = data.settings.title || 'ZEROLAG';
+  document.getElementById('site-subtitle').innerText = data.settings.subtitle || '';
+  document.getElementById('site-hero').innerText = data.settings.hero || '';
+  document.getElementById('link-tg').href = data.settings.telegram || '#';
+  document.getElementById('link-tt').href = data.settings.tiktok || '#';
   renderCatalog('games');
 }
 
 function renderCatalog(cat){
   const grid = document.getElementById('catalog-grid');
-  const items = data.products.filter(p=>p.category===cat);
+  const items = (data.products || []).filter(p=>p.category===cat);
+  if (!items.length) { grid.innerHTML = '<p style="color:#888;text-align:center;grid-column:1/-1;">Товаров пока нет</p>'; return; }
   grid.innerHTML = items.map(p=>`
     <div class="card" onclick="openGame('${p.id}')">
-      <img src="${p.img}">
+      <img src="${p.img || ''}">
       <div class="card-body">
         <div class="card-title">${p.title}</div>
-        <div class="card-desc">${p.desc.substring(0,70)}...</div>
+        <div class="card-desc">${(p.desc || '').substring(0,70)}...</div>
         <div class="card-price">${p.price}</div>
         <button class="btn">ПОДРОБНЕЕ</button>
       </div>
@@ -179,11 +172,11 @@ function renderCatalog(cat){
 }
 
 function openGame(id){
-  currentGameId = id;
-  const p = data.products.find(x=>x.id===id);
-  document.getElementById('detail-img').src = p.img;
+  const p = (data.products || []).find(x=>x.id===id);
+  if (!p) return;
+  document.getElementById('detail-img').src = p.img || '';
   document.getElementById('detail-title').innerText = p.title;
-  document.getElementById('detail-desc').innerText = p.desc;
+  document.getElementById('detail-desc').innerText = p.desc || '';
   document.getElementById('detail-price').innerText = p.price;
   nav('game-page');
 }
@@ -200,13 +193,7 @@ function nav(page){
   scrollTo({top:0,behavior:'smooth'});
 }
 
-function toast(msg){
-  const t = document.getElementById('toast'); t.innerText=msg; t.classList.add('show');
-  setTimeout(()=>t.classList.remove('show'),3000);
-}
-
 function submitOrder(){
-  toast('Заказ отправлен!');
   nav('home');
 }
 
