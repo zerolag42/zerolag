@@ -3,38 +3,10 @@
     "title": "ZEROLAG",
     "subtitle": "ИГРЫ. ЧИТЫ. БЕЗ КОМПРОМИССОВ.",
     "hero": "Твой цифровой арсенал. Проверенные игры и рабочие читы для ПК и Android.",
-    "telegram": "https://t.me/zerolag",
-    "tiktok": "https://tiktok.com/@zerolag"
+    "telegram": "https://t.me/+ciGnXQ8etuo3Mzky",
+    "tiktok": "https://www.tiktok.com/@zerolag096"
   },
-  "products": [
-    {
-      "id": "cyber_zero",
-      "title": "CYBER ZERO",
-      "category": "games",
-      "price": "499 ₽",
-      "desc": "Экшн в открытом мире. Исследуй город, выполняй задания.",
-      "img": "https://picsum.photos/1000/500?random=1",
-      "platform": "Windows, Android"
-    },
-    {
-      "id": "dark_void",
-      "title": "DARK VOID",
-      "category": "games",
-      "price": "299 ₽",
-      "desc": "Хоррор-выживание в заброшенном городе.",
-      "img": "https://picsum.photos/1000/500?random=2",
-      "platform": "Windows, Android"
-    },
-    {
-      "id": "cheat_aim",
-      "title": "AIM ASSIST PRO",
-      "category": "cheats",
-      "price": "799 ₽",
-      "desc": "Аимбот, триггербот, видимость врагов.",
-      "img": "https://picsum.photos/1000/500?random=4",
-      "platform": "Windows"
-    }
-  ],
+  "products": [],
   "orders": [],
   "logs": []
 }
