@@ -14,11 +14,8 @@ body { background:var(--bg); color:var(--white); font-family:'Inter',sans-serif;
 .login-box h1 { font-family:'Unbounded'; font-size:22px; margin-bottom:20px; }
 .login-box input { width:100%; padding:12px; margin-bottom:15px; background:#000; border:1px solid #555; color:#fff; border-radius:8px; text-align:center; }
 .login-box button { width:100%; padding:12px; background:none; border:2px solid #fff; color:#fff; font-family:'Unbounded'; cursor:pointer; border-radius:8px; }
-.login-box button:hover { background:#fff; color:#000; }
 #admin-panel { display:none; padding:20px; max-width:1200px; margin:0 auto; }
 .admin-header { display:flex; justify-content:space-between; align-items:center; padding-bottom:20px; border-bottom:1px solid #333; margin-bottom:30px; }
-.admin-header h1 { font-family:'Unbounded'; font-size:22px; }
-.logout-btn { border:1px solid #fff; background:none; color:#fff; padding:8px 15px; cursor:pointer; border-radius:6px; }
 .admin-tabs { display:flex; gap:15px; margin-bottom:30px; border-bottom:1px solid #222; padding-bottom:15px; flex-wrap:wrap; }
 .admin-tabs button { background:none; border:none; color:#666; font-family:'Unbounded'; font-size:12px; padding:10px 20px; cursor:pointer; border-bottom:2px solid transparent; }
 .admin-tabs button.active { color:#fff; border-bottom-color:#fff; }
@@ -27,27 +24,12 @@ body { background:var(--bg); color:var(--white); font-family:'Inter',sans-serif;
 .stats-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:20px; }
 .stat-card { background:#0a0a0a; border:1px solid #333; border-radius:12px; padding:25px; text-align:center; }
 .stat-card .val { font-family:'Unbounded'; font-size:28px; }
-.stat-card .lbl { color:var(--gray); font-size:12px; margin-top:5px; }
 .product-item,.order-item,.log-item { display:flex; gap:20px; background:#0a0a0a; border:1px solid #333; border-radius:12px; padding:20px; margin-bottom:15px; align-items:center; flex-wrap:wrap; }
 .product-item img { width:120px; height:80px; object-fit:cover; border-radius:8px; filter:grayscale(100%); }
-.product-info { flex:1; min-width:200px; }
-.product-actions button,.order-actions button { padding:8px 15px; border-radius:6px; border:1px solid #fff; background:none; color:#fff; cursor:pointer; font-size:12px; margin-right:8px; }
-.btn-delete { border-color:#ff4444; color:#ff4444; }
-.order-header { display:flex; justify-content:space-between; width:100%; margin-bottom:10px; }
-.order-status { padding:3px 10px; border-radius:4px; font-size:11px; font-family:'Unbounded'; }
-.status-new { background:#fff; color:#000; }
-.status-work { background:#2b5278; color:#fff; }
-.status-done { background:#2b5c3a; color:#fff; }
 .add-form,.settings-box { background:#0a0a0a; border:1px solid #333; border-radius:12px; padding:25px; margin-top:20px; max-width:600px; }
 .add-form input,.add-form textarea,.add-form select,.settings-box input,.settings-box textarea { width:100%; padding:12px; margin-bottom:12px; background:#000; border:1px solid #444; color:#fff; border-radius:6px; }
-.btn-save { margin-top:10px; padding:12px 30px; border:2px solid #fff; background:none; color:#fff; font-family:'Unbounded'; cursor:pointer; border-radius:8px; }
-.btn-save:hover { background:#fff; color:#000; }
-.log-item { flex-direction:column; align-items:flex-start; gap:8px; }
-.log-device { color:#888; font-size:11px; word-break:break-all; }
-@media(max-width:768px){
-  .admin-header { flex-direction:column; gap:15px; }
-  .admin-tabs button { font-size:11px; padding:8px 12px; }
-}
+.btn-save { padding:12px 30px; border:2px solid #fff; background:none; color:#fff; font-family:'Unbounded'; cursor:pointer; border-radius:8px; }
+.upload-zone { border:1px dashed #555; padding:20px; text-align:center; color:#888; border-radius:8px; cursor:pointer; margin-bottom:12px; }
 </style>
 </head>
 <body>
@@ -63,7 +45,7 @@ body { background:var(--bg); color:var(--white); font-family:'Inter',sans-serif;
 <div id="admin-panel">
   <div class="admin-header">
     <h1>ZEROLAG // ADMIN</h1>
-    <button class="logout-btn" onclick="logout()">ВЫХОД</button>
+    <button onclick="logout()">ВЫХОД</button>
   </div>
 
   <div class="admin-tabs">
@@ -76,9 +58,9 @@ body { background:var(--bg); color:var(--white); font-family:'Inter',sans-serif;
 
   <div id="tab-stats" class="tab-content active">
     <div class="stats-grid">
-      <div class="stat-card"><div class="val" id="stat-products">0</div><div class="lbl">Товаров</div></div>
-      <div class="stat-card"><div class="val" id="stat-orders">0</div><div class="lbl">Заказов</div></div>
-      <div class="stat-card"><div class="val" id="stat-logs">0</div><div class="lbl">Записей в логах</div></div>
+      <div class="stat-card"><div class="val" id="stat-products">0</div><div>Товаров</div></div>
+      <div class="stat-card"><div class="val" id="stat-orders">0</div><div>Заказов</div></div>
+      <div class="stat-card"><div class="val" id="stat-logs">0</div><div>Логов</div></div>
     </div>
   </div>
 
@@ -90,18 +72,15 @@ body { background:var(--bg); color:var(--white); font-family:'Inter',sans-serif;
       <select id="new-category"><option value="games">Игры</option><option value="cheats">Читы</option></select>
       <input id="new-price" placeholder="Цена (499 ₽)">
       <textarea id="new-desc" placeholder="Описание"></textarea>
-      <input id="new-img" placeholder="Ссылка на картинку">
-      <button class="btn-save" onclick="addProduct()">СОХРАНИТЬ</button>
+      <div class="upload-zone" onclick="document.getElementById('file-input').click()">📷 📹 Загрузить фото или видео</div>
+      <input type="file" id="file-input" style="display:none" onchange="uploadMedia(this)">
+      <div id="upload-status" style="color:#888;font-size:12px;margin-bottom:10px;"></div>
+      <button class="btn-save" onclick="addProduct()">СОХРАНИТЬ ТОВАР</button>
     </div>
   </div>
 
-  <div id="tab-orders" class="tab-content">
-    <div id="orders-list"></div>
-  </div>
-
-  <div id="tab-logs" class="tab-content">
-    <div id="logs-list"></div>
-  </div>
+  <div id="tab-orders" class="tab-content"><div id="orders-list"></div></div>
+  <div id="tab-logs" class="tab-content"><div id="logs-list"></div></div>
 
   <div id="tab-settings" class="tab-content">
     <div class="settings-box">
@@ -123,7 +102,7 @@ const FILE_PATH='data.json';
 const BRANCH='main';
 const GITHUB_TOKEN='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';
 
-let data=null, sha=null;
+let data=null, sha=null, uploadedPath=null;
 let logs = JSON.parse(localStorage.getItem('zl_logs')||'[]');
 
 function login(){
@@ -143,126 +122,149 @@ function showTab(tab){
   document.getElementById('tab-'+tab).classList.add('active');
   document.querySelectorAll('.admin-tabs button').forEach(b=>b.classList.remove('active'));
   event.target.classList.add('active');
-  if(tab==='logs') renderLogs();
 }
 
 async function loadData(){
-  const res=await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${FILE_PATH}?ref=${BRANCH}&t=${Date.now()}`,{
-    headers:{Authorization:`token ${GITHUB_TOKEN}`}
-  });
-  const json=await res.json();
-  sha=json.sha;
-  data=JSON.parse(atob(json.content.replace(/\n/g,'')));
-  renderAll();
+  try {
+    const res=await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${FILE_PATH}?ref=${BRANCH}&t=${Date.now()}`,{
+      headers:{Authorization:`token ${GITHUB_TOKEN}`}
+    });
+    if(!res.ok) throw new Error('HTTP '+res.status);
+    const json=await res.json();
+    sha=json.sha;
+    data=JSON.parse(atob(json.content.replace(/\n/g,'')));
+    renderAll();
+  } catch(e) {
+    alert('Ошибка загрузки data.json: ' + e.message + '\nПроверь: репозиторий публичный, токен с правами Contents: RW, файл data.json существует.');
+  }
 }
+
 async function saveData(){
   const content=btoa(unescape(encodeURIComponent(JSON.stringify(data,null,2))));
-  await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${FILE_PATH}`,{
+  const res = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${FILE_PATH}`,{
     method:'PUT',
     headers:{Authorization:`token ${GITHUB_TOKEN}`,'Content-Type':'application/json'},
     body:JSON.stringify({message:'Update data.json',content,sha,branch:BRANCH})
-  }).then(r=>r.json()).then(j=>{if(j.content)sha=j.content.sha;});
+  });
+  if(!res.ok) throw new Error('HTTP '+res.status);
+  const j = await res.json();
+  if(j.content) sha=j.content.sha;
 }
 
 function renderAll(){
-  document.getElementById('stat-products').innerText=data.products.length;
-  document.getElementById('stat-orders').innerText=data.orders.length;
+  document.getElementById('stat-products').innerText=(data.products||[]).length;
+  document.getElementById('stat-orders').innerText=(data.orders||[]).length;
   document.getElementById('stat-logs').innerText=logs.length;
   renderProducts(); renderOrders(); renderLogs();
-  document.getElementById('set-title').value=data.settings.title;
-  document.getElementById('set-subtitle').value=data.settings.subtitle;
-  document.getElementById('set-hero').value=data.settings.hero;
-  document.getElementById('set-tg').value=data.settings.telegram;
-  document.getElementById('set-tt').value=data.settings.tiktok;
+  document.getElementById('set-title').value=data.settings.title||'';
+  document.getElementById('set-subtitle').value=data.settings.subtitle||'';
+  document.getElementById('set-hero').value=data.settings.hero||'';
+  document.getElementById('set-tg').value=data.settings.telegram||'';
+  document.getElementById('set-tt').value=data.settings.tiktok||'';
 }
 
 function renderProducts(){
   const list=document.getElementById('products-list');
-  list.innerHTML=data.products.map((p,i)=>`
+  const arr=data.products||[];
+  if(!arr.length){ list.innerHTML='<p style="color:#888">Товаров нет</p>'; return; }
+  list.innerHTML=arr.map((p,i)=>`
     <div class="product-item">
-      <img src="${p.img}">
-      <div class="product-info"><div class="title">${p.title}</div><div class="sub">${p.price} • ${p.category}</div></div>
-      <div class="product-actions">
-        <button onclick="editProduct(${i})">✏️ Изменить</button>
-        <button class="btn-delete" onclick="deleteProduct(${i})">🗑 Удалить</button>
+      <img src="${p.img||''}">
+      <div style="flex:1"><div style="font-family:'Unbounded'">${p.title}</div><div style="color:#888;font-size:12px">${p.price} • ${p.category}</div></div>
+      <div>
+        <button onclick="editProduct(${i})">✏️</button>
+        <button onclick="deleteProduct(${i})">🗑</button>
       </div>
     </div>
   `).join('');
 }
-
 function renderOrders(){
   const list=document.getElementById('orders-list');
-  if(!data.orders.length){ list.innerHTML='<p style="color:#888">Заказов нет</p>'; return; }
-  list.innerHTML=data.orders.map((o,i)=>`
+  const arr=data.orders||[];
+  if(!arr.length){ list.innerHTML='<p style="color:#888">Заказов нет</p>'; return; }
+  list.innerHTML=arr.map((o,i)=>`
     <div class="order-item">
-      <div class="order-header"><div>#${i+1} ${o.title}</div><div class="order-status ${o.status==='Готово'?'status-done':o.status==='В обработке'?'status-work':'status-new'}">${o.status}</div></div>
-      <div style="width:100%">👤 ${o.email||'—'} • ${o.platform} • ${o.date}</div>
-      <div style="width:100%;color:#aaa;font-size:13px">${o.desc}</div>
-      <div class="order-actions">
-        <button onclick="setOrderStatus(${i},'В обработке')">✅ Принять</button>
-        <button onclick="setOrderStatus(${i},'Готово')">🏁 Готово</button>
-        <button class="btn-delete" onclick="deleteOrder(${i})">❌ Удалить</button>
-      </div>
+      <div>#${i+1} ${o.title} — ${o.status}</div>
+      <div style="color:#aaa;font-size:13px">${o.desc}</div>
     </div>
   `).join('');
 }
-
 function renderLogs(){
   const list=document.getElementById('logs-list');
   if(!logs.length){ list.innerHTML='<p style="color:#888">Логов нет</p>'; return; }
-  list.innerHTML=logs.map(l=>`
-    <div class="log-item">
-      <div style="font-family:'Unbounded'">${l.action}</div>
-      <div>🕒 ${l.time}</div>
-      <div>🌐 IP: ${l.ip}</div>
-      <div class="log-device">📱 ${l.device}</div>
-    </div>
-  `).join('');
+  list.innerHTML=logs.map(l=>`<div class="log-item"><b>${l.action}</b><div>${l.time} • ${l.ip}</div><div style="font-size:11px;color:#888">${l.device}</div></div>`).join('');
 }
 
-function addProduct(){
+async function uploadMedia(input){
+  const file = input.files[0];
+  if(!file) return;
+  document.getElementById('upload-status').innerText = 'Загрузка ' + file.name + '...';
+  const reader = new FileReader();
+  reader.onload = async () => {
+    const base64 = reader.result.split(',')[1];
+    const path = 'media/' + Date.now() + '_' + file.name;
+    const res = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${path}`, {
+      method:'PUT',
+      headers:{Authorization:`token ${GITHUB_TOKEN}`,'Content-Type':'application/json'},
+      body:JSON.stringify({message:'Upload media',content:base64,branch:BRANCH})
+    });
+    if(res.ok){
+      uploadedPath = path;
+      document.getElementById('upload-status').innerText = 'Загружено: ' + path;
+    } else {
+      document.getElementById('upload-status').innerText = 'Ошибка загрузки';
+    }
+  };
+  reader.readAsDataURL(file);
+}
+
+async function addProduct(){
   const title=document.getElementById('new-title').value;
   const category=document.getElementById('new-category').value;
   const price=document.getElementById('new-price').value;
   const desc=document.getElementById('new-desc').value;
-  const img=document.getElementById('new-img').value;
   if(!title||!price) return alert('Заполни название и цену');
-  data.products.push({id:title.toLowerCase().replace(/ /g,'_'),title,category,price,desc,img:img||'https://picsum.photos/500/300?random='+Math.random(),platform:'Windows, Android'});
-  saveData().then(()=>{renderAll();logAction('Добавлен товар: '+title);alert('Товар добавлен');});
+  data.products = data.products || [];
+  data.products.push({
+    id: title.toLowerCase().replace(/[^a-z0-9]/g,'_'),
+    title, category, price, desc,
+    img: uploadedPath || 'https://picsum.photos/500/300?random='+Math.random(),
+    platform: 'Windows, Android'
+  });
+  try {
+    await saveData();
+    uploadedPath = null;
+    document.getElementById('new-title').value='';
+    document.getElementById('new-price').value='';
+    document.getElementById('new-desc').value='';
+    document.getElementById('upload-status').innerText='';
+    renderAll();
+    logAction('Добавлен товар: ' + title);
+    alert('Товар добавлен!');
+  } catch(e) { alert('Ошибка сохранения: '+e.message); }
 }
-function deleteProduct(i){
+
+async function deleteProduct(i){
   if(!confirm('Удалить?'))return;
-  const t=data.products[i].title;
   data.products.splice(i,1);
-  saveData().then(()=>{renderAll();logAction('Удалён товар: '+t);});
+  try { await saveData(); renderAll(); logAction('Удалён товар'); } catch(e){ alert(e.message); }
 }
-function editProduct(i){
+async function editProduct(i){
   const p=data.products[i];
-  const t=prompt('Название:',p.title);
-  const pr=prompt('Цена:',p.price);
-  const d=prompt('Описание:',p.desc);
-  if(t)p.title=t; if(pr)p.price=pr; if(d)p.desc=d;
-  saveData().then(()=>renderAll());
+  const t=prompt('Название:',p.title); if(t) p.title=t;
+  const pr=prompt('Цена:',p.price); if(pr) p.price=pr;
+  const d=prompt('Описание:',p.desc); if(d) p.desc=d;
+  try { await saveData(); renderAll(); } catch(e){ alert(e.message); }
 }
-function setOrderStatus(i,s){
-  data.orders[i].status=s;
-  saveData().then(()=>{renderAll();logAction(`Статус заказа #${i+1} -> ${s}`);});
-}
-function deleteOrder(i){
-  if(!confirm('Удалить заказ?'))return;
-  data.orders.splice(i,1);
-  saveData().then(()=>{renderAll();logAction('Удалён заказ #'+(i+1));});
-}
-function saveSettings(){
+async function saveSettings(){
   data.settings.title=document.getElementById('set-title').value;
   data.settings.subtitle=document.getElementById('set-subtitle').value;
   data.settings.hero=document.getElementById('set-hero').value;
   data.settings.telegram=document.getElementById('set-tg').value;
   data.settings.tiktok=document.getElementById('set-tt').value;
-  saveData().then(()=>{alert('Настройки сохранены');logAction('Сохранены настройки сайта');});
+  try { await saveData(); alert('Сохранено'); logAction('Настройки сохранены'); } catch(e){ alert(e.message); }
 }
 
-// Логи с IP
 async function getIP(){
   try{ const r=await fetch('https://api.ipify.org?format=json'); return (await r.json()).ip; }
   catch{ return 'unknown'; }
