@@ -31,6 +31,7 @@ body { background:var(--bg); color:var(--white); font-family:'Inter',sans-serif;
 .btn-save { padding:12px 30px; border:2px solid #fff; background:none; color:#fff; font-family:'Unbounded'; cursor:pointer; border-radius:8px; }
 .upload-zone { border:1px dashed #555; padding:20px; text-align:center; color:#888; border-radius:8px; cursor:pointer; margin-bottom:12px; }
 #debug-banner { display:none; background:#300; color:#f88; padding:10px 15px; font-family:monospace; font-size:12px; border-radius:8px; margin-bottom:15px; }
+.status-select { padding:6px 10px; background:#000; border:1px solid #444; color:#fff; border-radius:6px; }
 </style>
 </head>
 <body>
@@ -38,8 +39,16 @@ body { background:var(--bg); color:var(--white); font-family:'Inter',sans-serif;
 <div id="login-screen">
   <div class="login-box">
     <h1>ZEROLAG ADMIN</h1>
-    <input type="password" id="password-input" placeholder="Пароль">
-    <button onclick="login()">ВОЙТИ</button>
+    <div id="login-step-1">
+      <input type="email" id="login-email" placeholder="Email">
+      <button onclick="loginStep1()">ПОЛУЧИТЬ КОД</button>
+    </div>
+    <div id="login-step-2" style="display:none">
+      <div style="color:#888;font-size:13px;margin-bottom:15px">Код отправлен на <b id="login-email-shown" style="color:#fff"></b></div>
+      <input type="text" id="login-code" placeholder="6 цифр" maxlength="6" inputmode="numeric">
+      <button onclick="loginStep2()">ВОЙТИ</button>
+      <div style="text-align:center;margin-top:12px;color:#888;font-size:12px;cursor:pointer" onclick="backToStep1()">← Другой email</div>
+    </div>
   </div>
 </div>
 
@@ -75,7 +84,7 @@ body { background:var(--bg); color:var(--white); font-family:'Inter',sans-serif;
       <select id="new-category"><option value="games">Игры</option><option value="cheats">Читы</option></select>
       <input id="new-price" placeholder="Цена (499 ₽)">
       <textarea id="new-desc" placeholder="Описание"></textarea>
-      <div class="upload-zone" onclick="document.getElementById('file-input').click()">Загрузить фото или видео</div>
+      <div class="upload-zone" onclick="document.getElementById('file-input').click()">Загрузить фото</div>
       <input type="file" id="file-input" style="display:none" onchange="uploadMedia(this)">
       <div id="upload-status" style="color:#888;font-size:12px;margin-bottom:10px;"></div>
       <button class="btn-save" onclick="addProduct()">СОХРАНИТЬ ТОВАР</button>
@@ -98,15 +107,26 @@ body { background:var(--bg); color:var(--white); font-family:'Inter',sans-serif;
 </div>
 
 <script>
-const PASSWORD = '100NsczxX';
+// ==== КОНФИГ ====
+const API_BASE = 'http://localhost:8787';  // поменяешь на Railway URL
+
+// ==== ТЕСТОВЫЙ РЕЖИМ ДАННЫХ ====
+// true  → данные (товары/заказы/логи/настройки) читаются/пишутся напрямую в GitHub
+// false → всё через API (server.js)
+// Логин ВСЕГДА идёт через API — код всегда летит на почту.
+const USE_DIRECT = true;
 const OWNER = 'zerolag42';
 const REPO = 'zerolag';
 const FILE_PATH = 'data.json';
 const BRANCH = 'main';
 const GITHUB_TOKEN = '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';
+const ADMIN_EMAIL = 'romangolgsy@gmail.com';
 
-let data = null, sha = null, uploadedPath = null;
-let logs = JSON.parse(localStorage.getItem('zl_logs') || '[]');
+let data = { settings:{}, products:[], orders:[], logs:[] };
+let sha = null;
+let uploadedUrl = null;
+let authToken = localStorage.getItem('zl_admin_token') || '';
+let pendingEmail = null;
 
 window.addEventListener('error', e => {
   console.error('[GLOBAL]', e.message, e.filename, e.lineno + ':' + e.colno);
@@ -123,18 +143,132 @@ function showDebug(msg){
   b.innerText = 'DEBUG: ' + msg;
 }
 
-function login(){
-  if (document.getElementById('password-input').value === PASSWORD){
-    document.getElementById('login-screen').style.display = 'none';
-    document.getElementById('admin-panel').style.display = 'block';
-    loadData();
-    logAction('Вход в админ-панель');
-  } else alert('Неверный пароль!');
+// ==== API helper ====
+async function api(path, opts = {}){
+  const headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
+  if (authToken) headers.Authorization = 'Bearer ' + authToken;
+  const r = await fetch(API_BASE + path, Object.assign({}, opts, { headers }));
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+  return j;
 }
-function logout(){
-  document.getElementById('login-screen').style.display = 'flex';
-  document.getElementById('admin-panel').style.display = 'none';
+
+// ==== Direct GitHub (для данных в тестовом режиме) ====
+async function ghGet(){
+  const r = await fetch(
+    `https://api.github.com/repos/${OWNER}/${REPO}/contents/${FILE_PATH}?ref=${BRANCH}&t=${Date.now()}`,
+    { headers: { Authorization: 'Bearer ' + GITHUB_TOKEN } }
+  );
+  if (!r.ok) throw new Error('GH GET ' + r.status);
+  const j = await r.json();
+  sha = j.sha;
+  return JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\n/g, '')))));
 }
+async function ghPut(d, msg = 'update'){
+  const content = btoa(unescape(encodeURIComponent(JSON.stringify(d, null, 2))));
+  const r = await fetch(
+    `https://api.github.com/repos/${OWNER}/${REPO}/contents/${FILE_PATH}`,
+    {
+      method: 'PUT',
+      headers: {
+        Authorization: 'Bearer ' + GITHUB_TOKEN,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ message: msg, content, sha, branch: BRANCH })
+    }
+  );
+  if (!r.ok) throw new Error('GH PUT ' + r.status + ' ' + (await r.text()));
+  const j = await r.json();
+  if (j.content) sha = j.content.sha;
+}
+
+// ==== Логин — ВСЕГДА через сервер ====
+async function loginStep1(){
+  const email = document.getElementById('login-email').value.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return alert('Введи нормальный email');
+  if (email !== ADMIN_EMAIL.toLowerCase()) return alert('Этот email не админский');
+
+  try {
+    await api('/api/send-code', { method: 'POST', body: JSON.stringify({ email }) });
+    pendingEmail = email;
+    document.getElementById('login-email-shown').innerText = email;
+    document.getElementById('login-step-1').style.display = 'none';
+    document.getElementById('login-step-2').style.display = 'block';
+    document.getElementById('login-code').focus();
+  } catch (e) {
+    if (e.message === 'cooldown') return alert('Подожди минуту перед повтором');
+    alert('Не удалось отправить код: ' + e.message);
+  }
+}
+
+async function loginStep2(){
+  const code = document.getElementById('login-code').value.trim();
+  if (!/^\d{6}$/.test(code)) return alert('Код — 6 цифр');
+
+  try {
+    const r = await api('/api/verify-code', { method: 'POST', body: JSON.stringify({ email: pendingEmail, code }) });
+    if (!r.isAdmin) return alert('Этот email не админский');
+    authToken = r.token;
+    localStorage.setItem('zl_admin_token', authToken);
+    enterPanel();
+  } catch (e) {
+    const map = {
+      'wrong_code': 'Неверный код',
+      'expired': 'Код истёк, запроси новый',
+      'no_code': 'Код не запрашивался',
+      'too_many': 'Слишком много попыток'
+    };
+    alert(map[e.message] || 'Ошибка: ' + e.message);
+  }
+}
+
+function backToStep1(){
+  document.getElementById('login-step-1').style.display = 'block';
+  document.getElementById('login-step-2').style.display = 'none';
+  document.getElementById('login-code').value = '';
+  pendingEmail = null;
+}
+
+async function logout(){
+  try { await api('/api/logout', { method:'POST' }); } catch {}
+  authToken = '';
+  localStorage.removeItem('zl_admin_token');
+  location.reload();
+}
+
+function enterPanel(){
+  document.getElementById('login-screen').style.display = 'none';
+  document.getElementById('admin-panel').style.display = 'block';
+  loadAll();
+}
+
+// ==== Загрузка данных ====
+async function loadAll(){
+  try {
+    if (USE_DIRECT){
+      data = await ghGet();
+      data.settings = data.settings || { title:'', subtitle:'', hero:'', telegram:'', tiktok:'' };
+      data.products = data.products || [];
+      data.orders = data.orders || [];
+      data.logs = data.logs || [];
+    } else {
+      const [d, o, l] = await Promise.all([
+        api('/api/data'),
+        api('/api/orders'),
+        api('/api/logs')
+      ]);
+      data.settings = d.settings || {};
+      data.products = d.products || [];
+      data.orders   = o.orders   || [];
+      data.logs     = l.logs     || [];
+    }
+    renderAll();
+  } catch (e) {
+    showDebug('load: ' + e.message);
+    alert('Ошибка загрузки: ' + e.message);
+  }
+}
+
 function showTab(tab, btn){
   document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
   document.getElementById('tab-' + tab).classList.add('active');
@@ -142,76 +276,24 @@ function showTab(tab, btn){
   (btn || event.target).classList.add('active');
 }
 
-async function loadData(){
-  try {
-    const res = await fetch(
-      `https://api.github.com/repos/${OWNER}/${REPO}/contents/${FILE_PATH}?ref=${BRANCH}&t=${Date.now()}`,
-      { headers: { Authorization: `Bearer ${GITHUB_TOKEN}` } }
-    );
-    if (!res.ok) {
-      const err = await res.text();
-      throw new Error(`HTTP ${res.status} — ${err.substring(0, 200)}`);
-    }
-    const json = await res.json();
-    sha = json.sha;
-    data = JSON.parse(decodeURIComponent(escape(atob(json.content.replace(/\n/g, '')))));
-    data.settings = data.settings || { title:'', subtitle:'', hero:'', telegram:'', tiktok:'' };
-    data.products = data.products || [];
-    data.orders   = data.orders   || [];
-    renderAll();
-  } catch (e) {
-    showDebug('loadData: ' + e.message);
-    alert(
-      'Ошибка загрузки data.json:\n' + e.message +
-      '\n\nПроверь:\n1. Токен свежий?\n2. Права: Contents — Read and write\n3. Репо: ' + OWNER + '/' + REPO + '\n4. Файл data.json на ветке ' + BRANCH
-    );
-  }
-}
-
-async function saveData(){
-  const content = btoa(unescape(encodeURIComponent(JSON.stringify(data, null, 2))));
-  const res = await fetch(
-    `https://api.github.com/repos/${OWNER}/${REPO}/contents/${FILE_PATH}`,
-    {
-      method: 'PUT',
-      headers: {
-        Authorization: `Bearer ${GITHUB_TOKEN}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({ message: 'Update data.json', content, sha, branch: BRANCH })
-    }
-  );
-  if (!res.ok) {
-    const err = await res.text();
-    throw new Error(`HTTP ${res.status} — ${err.substring(0, 200)}`);
-  }
-  const j = await res.json();
-  if (j.content) sha = j.content.sha;
-}
-
 function renderAll(){
-  try {
-    const s = (data && data.settings) || {};
-    document.getElementById('stat-products').innerText = (data && data.products || []).length;
-    document.getElementById('stat-orders').innerText   = (data && data.orders   || []).length;
-    document.getElementById('stat-logs').innerText     = logs.length;
-    renderProducts();
-    renderOrders();
-    renderLogs();
-    document.getElementById('set-title').value    = s.title    || '';
-    document.getElementById('set-subtitle').value = s.subtitle || '';
-    document.getElementById('set-hero').value     = s.hero     || '';
-    document.getElementById('set-tg').value       = s.telegram || '';
-    document.getElementById('set-tt').value       = s.tiktok   || '';
-  } catch (e) {
-    console.error('renderAll:', e);
-    showDebug('renderAll: ' + e.message);
-  }
+  document.getElementById('stat-products').innerText = (data.products||[]).length;
+  document.getElementById('stat-orders').innerText = (data.orders||[]).length;
+  document.getElementById('stat-logs').innerText = (data.logs||[]).length;
+  renderProducts();
+  renderOrders();
+  renderLogs();
+  const s = data.settings || {};
+  document.getElementById('set-title').value = s.title || '';
+  document.getElementById('set-subtitle').value = s.subtitle || '';
+  document.getElementById('set-hero').value = s.hero || '';
+  document.getElementById('set-tg').value = s.telegram || '';
+  document.getElementById('set-tt').value = s.tiktok || '';
 }
 
 function renderProducts(){
   const list = document.getElementById('products-list');
-  const arr = (data && data.products) || [];
+  const arr = data.products || [];
   if (!arr.length){ list.innerHTML = '<p style="color:#888">Товаров нет</p>'; return; }
   list.innerHTML = arr.map((p, i) => `
     <div class="product-item">
@@ -229,19 +311,35 @@ function renderProducts(){
 }
 function renderOrders(){
   const list = document.getElementById('orders-list');
-  const arr = (data && data.orders) || [];
+  const arr = data.orders || [];
   if (!arr.length){ list.innerHTML = '<p style="color:#888">Заказов нет</p>'; return; }
-  list.innerHTML = arr.map((o, i) => `
+  list.innerHTML = arr.map(o => `
     <div class="order-item">
-      <div>#${i+1} ${o.title} — ${o.status}</div>
-      <div style="color:#aaa;font-size:13px">${o.desc}</div>
+      <div style="flex:1">
+        <div>#${o.id || ''} ${o.title} — <b>${o.email || ''}</b></div>
+        <div style="color:#aaa;font-size:13px;margin-top:5px">${o.desc || ''}</div>
+        <div style="color:#666;font-size:11px;margin-top:5px">${o.createdAt || ''}</div>
+      </div>
+      <select class="status-select" onchange="setStatus('${o.id}', this.value)">
+        <option value="new" ${o.status==='new'?'selected':''}>new</option>
+        <option value="work" ${o.status==='work'?'selected':''}>work</option>
+        <option value="done" ${o.status==='done'?'selected':''}>done</option>
+        <option value="cancel" ${o.status==='cancel'?'selected':''}>cancel</option>
+      </select>
     </div>
   `).join('');
 }
 function renderLogs(){
   const list = document.getElementById('logs-list');
-  if (!logs.length){ list.innerHTML = '<p style="color:#888">Логов нет</p>'; return; }
-  list.innerHTML = logs.map(l => `<div class="log-item"><b>${l.action}</b><div>${l.time} • ${l.ip}</div><div style="font-size:11px;color:#888">${l.device}</div></div>`).join('');
+  const arr = data.logs || [];
+  if (!arr.length){ list.innerHTML = '<p style="color:#888">Логов нет</p>'; return; }
+  list.innerHTML = arr.slice(0, 50).map(l => `
+    <div class="log-item">
+      <b>${l.action}</b>
+      <div>${l.time} • ${l.ip} • ${l.email}</div>
+      <div style="font-size:11px;color:#888">${(l.device||'').substring(0,80)}</div>
+    </div>
+  `).join('');
 }
 
 async function uploadMedia(input){
@@ -252,87 +350,121 @@ async function uploadMedia(input){
   reader.onload = async () => {
     const base64 = reader.result.split(',')[1];
     const path = 'media/' + Date.now() + '_' + file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-    const res = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${path}`, {
+    const r = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${path}`, {
       method: 'PUT',
-      headers: { Authorization: `Bearer ${GITHUB_TOKEN}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: 'Upload media', content: base64, branch: BRANCH })
+      headers: { Authorization: 'Bearer ' + GITHUB_TOKEN, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: 'upload', content: base64, branch: BRANCH })
     });
-    if (res.ok){
-      uploadedPath = path;
+    if (r.ok){
+      uploadedUrl = `https://raw.githubusercontent.com/${OWNER}/${REPO}/${BRANCH}/${path}`;
       document.getElementById('upload-status').innerText = 'Загружено: ' + path;
     } else {
-      const err = await res.text();
-      document.getElementById('upload-status').innerText = 'Ошибка: HTTP ' + res.status;
-      console.error(err);
+      document.getElementById('upload-status').innerText = 'Ошибка: ' + r.status;
     }
   };
   reader.readAsDataURL(file);
 }
 
 async function addProduct(){
-  const title = document.getElementById('new-title').value;
+  const title = document.getElementById('new-title').value.trim();
   const category = document.getElementById('new-category').value;
-  const price = document.getElementById('new-price').value;
-  const desc = document.getElementById('new-desc').value;
+  const price = document.getElementById('new-price').value.trim();
+  const desc = document.getElementById('new-desc').value.trim();
   if (!title || !price) return alert('Заполни название и цену');
-  if (!data) data = { settings:{}, products:[], orders:[] };
-  data.products = data.products || [];
-  data.products.push({
+  const item = {
     id: title.toLowerCase().replace(/[^a-z0-9а-яё]/gi, '_') + '_' + Date.now(),
     title, category, price, desc,
-    img: uploadedPath ? `https://raw.githubusercontent.com/${OWNER}/${REPO}/${BRANCH}/${uploadedPath}`
-                      : 'https://picsum.photos/500/300?random=' + Math.random(),
+    img: uploadedUrl || 'https://picsum.photos/500/300?random=' + Math.random(),
     platform: 'Windows, Android'
-  });
+  };
   try {
-    await saveData();
-    uploadedPath = null;
+    if (USE_DIRECT){
+      data.products = data.products || [];
+      data.products.push(item);
+      await ghPut(data, 'add product');
+    } else {
+      await api('/api/products', { method:'POST', body: JSON.stringify(item) });
+      await loadAll();
+    }
+    uploadedUrl = null;
     document.getElementById('new-title').value = '';
     document.getElementById('new-price').value = '';
     document.getElementById('new-desc').value = '';
     document.getElementById('upload-status').innerText = '';
     renderAll();
-    logAction('Добавлен товар: ' + title);
-    alert('Товар добавлен!');
-  } catch (e) { alert('Ошибка сохранения: ' + e.message); }
+    alert('Товар добавлен');
+  } catch (e) { alert('Ошибка: ' + e.message); }
 }
 
 async function deleteProduct(i){
   if (!confirm('Удалить?')) return;
-  data.products.splice(i, 1);
-  try { await saveData(); renderAll(); logAction('Удалён товар'); }
-  catch (e){ alert(e.message); }
+  const p = data.products[i];
+  try {
+    if (USE_DIRECT){
+      data.products.splice(i, 1);
+      await ghPut(data, 'delete product');
+    } else {
+      await api('/api/products/' + p.id, { method:'DELETE' });
+      await loadAll();
+    }
+    renderAll();
+  } catch (e) { alert(e.message); }
 }
+
 async function editProduct(i){
   const p = data.products[i];
   const t = prompt('Название:', p.title); if (t) p.title = t;
   const pr = prompt('Цена:', p.price); if (pr) p.price = pr;
   const d = prompt('Описание:', p.desc); if (d) p.desc = d;
-  try { await saveData(); renderAll(); } catch (e){ alert(e.message); }
-}
-async function saveSettings(){
-  if (!data) data = { settings:{}, products:[], orders:[] };
-  data.settings = data.settings || {};
-  data.settings.title    = document.getElementById('set-title').value;
-  data.settings.subtitle = document.getElementById('set-subtitle').value;
-  data.settings.hero     = document.getElementById('set-hero').value;
-  data.settings.telegram = document.getElementById('set-tg').value;
-  data.settings.tiktok   = document.getElementById('set-tt').value;
-  try { await saveData(); alert('Сохранено'); logAction('Настройки сохранены'); }
-  catch (e){ alert(e.message); }
+  try {
+    if (USE_DIRECT){
+      await ghPut(data, 'edit product');
+    } else {
+      await api('/api/products', { method:'POST', body: JSON.stringify(p) });
+      await loadAll();
+    }
+    renderAll();
+  } catch (e) { alert(e.message); }
 }
 
-async function getIP(){
-  try { const r = await fetch('https://api.ipify.org?format=json'); return (await r.json()).ip; }
-  catch { return 'unknown'; }
+async function setStatus(id, status){
+  try {
+    if (USE_DIRECT){
+      const o = data.orders.find(x => x.id === id);
+      if (o) o.status = status;
+      await ghPut(data, 'order status');
+    } else {
+      await api('/api/orders/' + id, { method:'PATCH', body: JSON.stringify({ status }) });
+      await loadAll();
+    }
+  } catch (e) { alert(e.message); }
 }
-function logAction(action){
-  getIP().then(ip => {
-    logs.unshift({ time: new Date().toLocaleString('ru-RU'), ip, device: navigator.userAgent, action });
-    if (logs.length > 200) logs.pop();
-    localStorage.setItem('zl_logs', JSON.stringify(logs));
-    renderLogs();
-  });
+
+async function saveSettings(){
+  data.settings = data.settings || {};
+  data.settings.title = document.getElementById('set-title').value;
+  data.settings.subtitle = document.getElementById('set-subtitle').value;
+  data.settings.hero = document.getElementById('set-hero').value;
+  data.settings.telegram = document.getElementById('set-tg').value;
+  data.settings.tiktok = document.getElementById('set-tt').value;
+  try {
+    if (USE_DIRECT){
+      await ghPut(data, 'settings');
+    } else {
+      await api('/api/settings', { method:'POST', body: JSON.stringify(data.settings) });
+      await loadAll();
+    }
+    alert('Сохранено');
+  } catch (e) { alert(e.message); }
+}
+
+// ==== Старт ====
+if (authToken) {
+  // проверяем сессию
+  api('/api/me').then(r => {
+    if (r.isAdmin) enterPanel();
+    else { localStorage.removeItem('zl_admin_token'); authToken = ''; }
+  }).catch(() => { localStorage.removeItem('zl_admin_token'); authToken = ''; });
 }
 </script>
 </body>
