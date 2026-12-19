@@ -47,6 +47,8 @@ input,textarea,select { width:100%; padding:12px; margin-bottom:12px; background
 footer { text-align:center; padding:40px 20px; color:#666; font-size:13px; border-top:1px solid #111; margin-top:60px; }
 footer a { color:#fff; text-decoration:none; margin:0 15px; font-family:'Unbounded'; font-size:12px; }
 footer a:hover { text-shadow:var(--glow); }
+#toast { position:fixed; bottom:30px; left:50%; transform:translateX(-50%) translateY(100px); background:#fff; color:#000; padding:15px 30px; border-radius:10px; font-family:'Unbounded'; font-size:13px; z-index:3000; transition:.3s; box-shadow:var(--glow); }
+#toast.show { transform:translateX(-50%) translateY(0); }
 @media(max-width:768px){
   nav { padding:10px 15px; flex-wrap:wrap; }
   .logo { font-size:16px; }
@@ -68,7 +70,7 @@ footer a:hover { text-shadow:var(--glow); }
     <li onclick="nav('catalog')">КАТАЛОГ</li>
     <li onclick="nav('order')">ЗАКАЗАТЬ</li>
     <li onclick="nav('library')">БИБЛИОТЕКА</li>
-    <li onclick="nav('auth')">ВХОД</li>
+    <li onclick="nav('auth')" id="auth-link">ВХОД</li>
   </ul>
 </nav>
 
@@ -95,6 +97,7 @@ footer a:hover { text-shadow:var(--glow); }
     <div id="detail-desc" class="game-desc"></div>
     <div id="detail-price" class="game-price"></div>
     <div style="display:flex;gap:15px">
+      <button class="btn" onclick="buyCurrent()">КУПИТЬ</button>
       <button class="btn" onclick="nav('catalog')">НАЗАД</button>
     </div>
   </div>
@@ -116,11 +119,12 @@ footer a:hover { text-shadow:var(--glow); }
 </div>
 
 <div id="auth" class="page">
-  <h2>ВХОД</h2>
+  <h2 id="auth-title">ВХОД</h2>
   <div class="auth-box">
     <input id="login-email" placeholder="Email">
     <input id="login-pass" type="password" placeholder="Пароль">
-    <button class="btn" onclick="login()">ВОЙТИ</button>
+    <button class="btn" id="auth-btn" onclick="authAction()">ВОЙТИ</button>
+    <div style="text-align:center;margin-top:15px;color:#888;font-size:13px;cursor:pointer" onclick="toggleAuthMode()" id="auth-toggle">Нет аккаунта? Регистрация</div>
   </div>
 </div>
 
@@ -129,6 +133,8 @@ footer a:hover { text-shadow:var(--glow); }
   <a id="link-tt" href="https://www.tiktok.com/@zerolag096" target="_blank">TIKTOK</a>
   <div style="margin-top:15px">© 2026 ZEROLAG STORE</div>
 </footer>
+
+<div id="toast"></div>
 
 <script>
 const canvas = document.getElementById('matrix');
@@ -141,26 +147,47 @@ setInterval(()=>{
   drops.forEach((y,i)=>{ ctx.fillText(Math.random()>.5?'0':'1',i*16,y*16); drops[i]=y*16>canvas.height&&Math.random()>.975?0:y+1; });
 },50);
 
-let data = {};
+let data = { settings:{}, products:[], orders:[] };
+let currentProduct = null;
+let authMode = 'login';
+
+function toast(msg){
+  const t = document.getElementById('toast');
+  t.innerText = msg;
+  t.classList.add('show');
+  clearTimeout(window.__toastT);
+  window.__toastT = setTimeout(()=>t.classList.remove('show'), 2500);
+}
 
 async function loadData(){
-  const res = await fetch('data.json?t='+Date.now());
-  data = await res.json();
-  document.getElementById('site-title').innerText = data.settings.title || 'ZEROLAG';
+  try {
+    const res = await fetch('data.json?t=' + Date.now());
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    data = await res.json();
+  } catch (e) {
+    console.error('data.json:', e);
+    toast('Не удалось загрузить данные');
+  }
+  data.settings = data.settings || { title:'ZEROLAG', subtitle:'', hero:'', telegram:'#', tiktok:'#' };
+  data.products = data.products || [];
+  data.orders   = data.orders   || [];
+  document.getElementById('site-title').innerText    = data.settings.title    || 'ZEROLAG';
   document.getElementById('site-subtitle').innerText = data.settings.subtitle || '';
-  document.getElementById('site-hero').innerText = data.settings.hero || '';
+  document.getElementById('site-hero').innerText     = data.settings.hero     || '';
   document.getElementById('link-tg').href = data.settings.telegram || '#';
-  document.getElementById('link-tt').href = data.settings.tiktok || '#';
+  document.getElementById('link-tt').href = data.settings.tiktok   || '#';
   renderCatalog('games');
+  renderLibrary();
+  updateAuthLink();
 }
 
 function renderCatalog(cat){
   const grid = document.getElementById('catalog-grid');
-  const items = (data.products || []).filter(p=>p.category===cat);
+  const items = (data.products || []).filter(p => p.category === cat);
   if (!items.length) { grid.innerHTML = '<p style="color:#888;text-align:center;grid-column:1/-1;">Товаров пока нет</p>'; return; }
-  grid.innerHTML = items.map(p=>`
+  grid.innerHTML = items.map(p => `
     <div class="card" onclick="openGame('${p.id}')">
-      <img src="${p.img || ''}">
+      <img src="${p.img || ''}" onerror="this.src='https://picsum.photos/500/300?random=${Math.random()}'">
       <div class="card-body">
         <div class="card-title">${p.title}</div>
         <div class="card-desc">${(p.desc || '').substring(0,70)}...</div>
@@ -172,29 +199,110 @@ function renderCatalog(cat){
 }
 
 function openGame(id){
-  const p = (data.products || []).find(x=>x.id===id);
+  const p = (data.products || []).find(x => x.id === id);
   if (!p) return;
-  document.getElementById('detail-img').src = p.img || '';
+  currentProduct = p;
+  document.getElementById('detail-img').src   = p.img || '';
   document.getElementById('detail-title').innerText = p.title;
-  document.getElementById('detail-desc').innerText = p.desc || '';
+  document.getElementById('detail-desc').innerText  = p.desc || '';
   document.getElementById('detail-price').innerText = p.price;
   nav('game-page');
 }
 
+function buyCurrent(){
+  if (!currentProduct) return;
+  const user = getCurrentUser();
+  if (!user) { toast('Сначала войди в аккаунт'); nav('auth'); return; }
+  const lib = JSON.parse(localStorage.getItem('zl_lib_' + user.email) || '[]');
+  if (lib.some(x => x.id === currentProduct.id)) { toast('Уже в библиотеке'); return; }
+  lib.push({ id: currentProduct.id, title: currentProduct.title, price: currentProduct.price, img: currentProduct.img, date: new Date().toLocaleString('ru-RU') });
+  localStorage.setItem('zl_lib_' + user.email, JSON.stringify(lib));
+  toast('Куплено! Смотри в библиотеке');
+  renderLibrary();
+}
+
 function switchCatalog(cat){
-  document.getElementById('tab-games').classList.toggle('active',cat==='games');
-  document.getElementById('tab-cheats').classList.toggle('active',cat==='cheats');
+  document.getElementById('tab-games').classList.toggle('active', cat === 'games');
+  document.getElementById('tab-cheats').classList.toggle('active', cat === 'cheats');
   renderCatalog(cat);
 }
 
 function nav(page){
-  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById('page-' + page) || document.getElementById(page).classList.add('active');
   document.getElementById(page).classList.add('active');
-  scrollTo({top:0,behavior:'smooth'});
+  scrollTo({ top: 0, behavior: 'smooth' });
+  if (page === 'library') renderLibrary();
 }
 
 function submitOrder(){
+  const title = document.getElementById('order-title').value.trim();
+  const desc  = document.getElementById('order-desc').value.trim();
+  const plat  = document.getElementById('order-platform').value;
+  if (!title) return toast('Введи название');
+  const tg = data.settings.telegram || '#';
+  const text = encodeURIComponent(`Заказ: ${title}\nПлатформа: ${plat}\nОписание: ${desc}`);
+  if (tg !== '#' && tg.includes('t.me')) {
+    window.open(tg + (tg.includes('?') ? '&' : '?') + 'text=' + text, '_blank');
+  }
+  document.getElementById('order-title').value = '';
+  document.getElementById('order-desc').value  = '';
+  toast('Заказ отправлен в Telegram');
   nav('home');
+}
+
+// --- AUTH (local only) ---
+function getCurrentUser(){
+  try { return JSON.parse(localStorage.getItem('zl_user') || 'null'); }
+  catch { return null; }
+}
+function updateAuthLink(){
+  const u = getCurrentUser();
+  document.getElementById('auth-link').innerText = u ? u.email.split('@')[0].toUpperCase() : 'ВХОД';
+}
+function toggleAuthMode(){
+  authMode = authMode === 'login' ? 'register' : 'login';
+  document.getElementById('auth-title').innerText = authMode === 'login' ? 'ВХОД' : 'РЕГИСТРАЦИЯ';
+  document.getElementById('auth-btn').innerText   = authMode === 'login' ? 'ВОЙТИ' : 'СОЗДАТЬ АККАУНТ';
+  document.getElementById('auth-toggle').innerText = authMode === 'login' ? 'Нет аккаунта? Регистрация' : 'Уже есть аккаунт? Войти';
+}
+function authAction(){
+  const email = document.getElementById('login-email').value.trim().toLowerCase();
+  const pass  = document.getElementById('login-pass').value;
+  if (!email || !pass) return toast('Заполни поля');
+  const users = JSON.parse(localStorage.getItem('zl_users') || '{}');
+  if (authMode === 'register'){
+    if (users[email]) return toast('Такой уже есть');
+    users[email] = { pass };
+    localStorage.setItem('zl_users', JSON.stringify(users));
+    localStorage.setItem('zl_user', JSON.stringify({ email }));
+    toast('Аккаунт создан');
+  } else {
+    if (!users[email] || users[email].pass !== pass) return toast('Неверный логин или пароль');
+    localStorage.setItem('zl_user', JSON.stringify({ email }));
+    toast('Вошёл');
+  }
+  document.getElementById('login-email').value = '';
+  document.getElementById('login-pass').value  = '';
+  updateAuthLink();
+  nav('home');
+}
+
+function renderLibrary(){
+  const list = document.getElementById('library-list');
+  const user = getCurrentUser();
+  if (!user){ list.innerHTML = '<p style="color:#888;text-align:center">Войди в аккаунт, чтобы увидеть библиотеку</p>'; return; }
+  const lib = JSON.parse(localStorage.getItem('zl_lib_' + user.email) || '[]');
+  if (!lib.length){ list.innerHTML = '<p style="color:#888;text-align:center">Покупок пока нет</p>'; return; }
+  list.innerHTML = lib.map(p => `
+    <div class="lib-item">
+      <div>
+        <div style="font-family:'Unbounded'">${p.title}</div>
+        <div style="color:#888;font-size:12px">${p.date}</div>
+      </div>
+      <div style="font-family:'Unbounded'">${p.price}</div>
+    </div>
+  `).join('');
 }
 
 loadData();
