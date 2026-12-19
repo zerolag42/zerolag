@@ -30,6 +30,7 @@ body { background:var(--bg); color:var(--white); font-family:'Inter',sans-serif;
 .add-form input,.add-form textarea,.add-form select,.settings-box input,.settings-box textarea { width:100%; padding:12px; margin-bottom:12px; background:#000; border:1px solid #444; color:#fff; border-radius:6px; }
 .btn-save { padding:12px 30px; border:2px solid #fff; background:none; color:#fff; font-family:'Unbounded'; cursor:pointer; border-radius:8px; }
 .upload-zone { border:1px dashed #555; padding:20px; text-align:center; color:#888; border-radius:8px; cursor:pointer; margin-bottom:12px; }
+#debug-banner { display:none; background:#300; color:#f88; padding:10px 15px; font-family:monospace; font-size:12px; border-radius:8px; margin-bottom:15px; }
 </style>
 </head>
 <body>
@@ -48,12 +49,14 @@ body { background:var(--bg); color:var(--white); font-family:'Inter',sans-serif;
     <button onclick="logout()">ВЫХОД</button>
   </div>
 
+  <div id="debug-banner"></div>
+
   <div class="admin-tabs">
-    <button class="active" onclick="showTab('stats')">СТАТИСТИКА</button>
-    <button onclick="showTab('products')">ТОВАРЫ</button>
-    <button onclick="showTab('orders')">ЗАКАЗЫ</button>
-    <button onclick="showTab('logs')">ЛОГИ</button>
-    <button onclick="showTab('settings')">НАСТРОЙКИ</button>
+    <button class="active" onclick="showTab('stats', this)">СТАТИСТИКА</button>
+    <button onclick="showTab('products', this)">ТОВАРЫ</button>
+    <button onclick="showTab('orders', this)">ЗАКАЗЫ</button>
+    <button onclick="showTab('logs', this)">ЛОГИ</button>
+    <button onclick="showTab('settings', this)">НАСТРОЙКИ</button>
   </div>
 
   <div id="tab-stats" class="tab-content active">
@@ -72,7 +75,7 @@ body { background:var(--bg); color:var(--white); font-family:'Inter',sans-serif;
       <select id="new-category"><option value="games">Игры</option><option value="cheats">Читы</option></select>
       <input id="new-price" placeholder="Цена (499 ₽)">
       <textarea id="new-desc" placeholder="Описание"></textarea>
-      <div class="upload-zone" onclick="document.getElementById('file-input').click()">📷 📹 Загрузить фото или видео</div>
+      <div class="upload-zone" onclick="document.getElementById('file-input').click()">Загрузить фото или видео</div>
       <input type="file" id="file-input" style="display:none" onchange="uploadMedia(this)">
       <div id="upload-status" style="color:#888;font-size:12px;margin-bottom:10px;"></div>
       <button class="btn-save" onclick="addProduct()">СОХРАНИТЬ ТОВАР</button>
@@ -95,82 +98,128 @@ body { background:var(--bg); color:var(--white); font-family:'Inter',sans-serif;
 </div>
 
 <script>
-const PASSWORD='100NsczxX';
-const OWNER='zerolag42';
-const REPO='zerolag';
-const FILE_PATH='data.json';
-const BRANCH='main';
-const GITHUB_TOKEN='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';
+const PASSWORD = '100NsczxX';
+const OWNER = 'zerolag42';
+const REPO = 'zerolag';
+const FILE_PATH = 'data.json';
+const BRANCH = 'main';
+const GITHUB_TOKEN = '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';
 
-let data=null, sha=null, uploadedPath=null;
-let logs = JSON.parse(localStorage.getItem('zl_logs')||'[]');
+let data = null, sha = null, uploadedPath = null;
+let logs = JSON.parse(localStorage.getItem('zl_logs') || '[]');
+
+window.addEventListener('error', e => {
+  console.error('[GLOBAL]', e.message, e.filename, e.lineno + ':' + e.colno);
+  showDebug(e.message + ' @ ' + e.lineno + ':' + e.colno);
+});
+window.addEventListener('unhandledrejection', e => {
+  console.error('[PROMISE]', e.reason);
+  showDebug('Promise: ' + (e.reason && e.reason.message || e.reason));
+});
+function showDebug(msg){
+  const b = document.getElementById('debug-banner');
+  if (!b) return;
+  b.style.display = 'block';
+  b.innerText = 'DEBUG: ' + msg;
+}
 
 function login(){
-  if(document.getElementById('password-input').value===PASSWORD){
-    document.getElementById('login-screen').style.display='none';
-    document.getElementById('admin-panel').style.display='block';
+  if (document.getElementById('password-input').value === PASSWORD){
+    document.getElementById('login-screen').style.display = 'none';
+    document.getElementById('admin-panel').style.display = 'block';
     loadData();
     logAction('Вход в админ-панель');
   } else alert('Неверный пароль!');
 }
 function logout(){
-  document.getElementById('login-screen').style.display='flex';
-  document.getElementById('admin-panel').style.display='none';
+  document.getElementById('login-screen').style.display = 'flex';
+  document.getElementById('admin-panel').style.display = 'none';
 }
-function showTab(tab){
-  document.querySelectorAll('.tab-content').forEach(t=>t.classList.remove('active'));
-  document.getElementById('tab-'+tab).classList.add('active');
-  document.querySelectorAll('.admin-tabs button').forEach(b=>b.classList.remove('active'));
-  event.target.classList.add('active');
+function showTab(tab, btn){
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-' + tab).classList.add('active');
+  document.querySelectorAll('.admin-tabs button').forEach(b => b.classList.remove('active'));
+  (btn || event.target).classList.add('active');
 }
 
 async function loadData(){
   try {
-    const res=await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${FILE_PATH}?ref=${BRANCH}&t=${Date.now()}`,{
-      headers:{Authorization:`token ${GITHUB_TOKEN}`}
-    });
-    if(!res.ok) throw new Error('HTTP '+res.status);
-    const json=await res.json();
-    sha=json.sha;
-    data=JSON.parse(atob(json.content.replace(/\n/g,'')));
+    const res = await fetch(
+      `https://api.github.com/repos/${OWNER}/${REPO}/contents/${FILE_PATH}?ref=${BRANCH}&t=${Date.now()}`,
+      { headers: { Authorization: `Bearer ${GITHUB_TOKEN}` } }
+    );
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(`HTTP ${res.status} — ${err.substring(0, 200)}`);
+    }
+    const json = await res.json();
+    sha = json.sha;
+    data = JSON.parse(decodeURIComponent(escape(atob(json.content.replace(/\n/g, '')))));
+    data.settings = data.settings || { title:'', subtitle:'', hero:'', telegram:'', tiktok:'' };
+    data.products = data.products || [];
+    data.orders   = data.orders   || [];
     renderAll();
-  } catch(e) {
-    alert('Ошибка загрузки data.json: ' + e.message + '\nПроверь: репозиторий публичный, токен с правами Contents: RW, файл data.json существует.');
+  } catch (e) {
+    showDebug('loadData: ' + e.message);
+    alert(
+      'Ошибка загрузки data.json:\n' + e.message +
+      '\n\nПроверь:\n1. Токен свежий?\n2. Права: Contents — Read and write\n3. Репо: ' + OWNER + '/' + REPO + '\n4. Файл data.json на ветке ' + BRANCH
+    );
   }
 }
 
 async function saveData(){
-  const content=btoa(unescape(encodeURIComponent(JSON.stringify(data,null,2))));
-  const res = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${FILE_PATH}`,{
-    method:'PUT',
-    headers:{Authorization:`token ${GITHUB_TOKEN}`,'Content-Type':'application/json'},
-    body:JSON.stringify({message:'Update data.json',content,sha,branch:BRANCH})
-  });
-  if(!res.ok) throw new Error('HTTP '+res.status);
+  const content = btoa(unescape(encodeURIComponent(JSON.stringify(data, null, 2))));
+  const res = await fetch(
+    `https://api.github.com/repos/${OWNER}/${REPO}/contents/${FILE_PATH}`,
+    {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${GITHUB_TOKEN}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ message: 'Update data.json', content, sha, branch: BRANCH })
+    }
+  );
+  if (!res.ok) {
+    const err = await res.text();
+    throw new Error(`HTTP ${res.status} — ${err.substring(0, 200)}`);
+  }
   const j = await res.json();
-  if(j.content) sha=j.content.sha;
+  if (j.content) sha = j.content.sha;
 }
 
 function renderAll(){
-  document.getElementById('stat-products').innerText=(data.products||[]).length;
-  document.getElementById('stat-orders').innerText=(data.orders||[]).length;
-  document.getElementById('stat-logs').innerText=logs.length;
-  renderProducts(); renderOrders(); renderLogs();
-  document.getElementById('set-title').value=data.settings.title||'';
-  document.getElementById('set-subtitle').value=data.settings.subtitle||'';
-  document.getElementById('set-hero').value=data.settings.hero||'';
-  document.getElementById('set-tg').value=data.settings.telegram||'';
-  document.getElementById('set-tt').value=data.settings.tiktok||'';
+  try {
+    const s = (data && data.settings) || {};
+    document.getElementById('stat-products').innerText = (data && data.products || []).length;
+    document.getElementById('stat-orders').innerText   = (data && data.orders   || []).length;
+    document.getElementById('stat-logs').innerText     = logs.length;
+    renderProducts();
+    renderOrders();
+    renderLogs();
+    document.getElementById('set-title').value    = s.title    || '';
+    document.getElementById('set-subtitle').value = s.subtitle || '';
+    document.getElementById('set-hero').value     = s.hero     || '';
+    document.getElementById('set-tg').value       = s.telegram || '';
+    document.getElementById('set-tt').value       = s.tiktok   || '';
+  } catch (e) {
+    console.error('renderAll:', e);
+    showDebug('renderAll: ' + e.message);
+  }
 }
 
 function renderProducts(){
-  const list=document.getElementById('products-list');
-  const arr=data.products||[];
-  if(!arr.length){ list.innerHTML='<p style="color:#888">Товаров нет</p>'; return; }
-  list.innerHTML=arr.map((p,i)=>`
+  const list = document.getElementById('products-list');
+  const arr = (data && data.products) || [];
+  if (!arr.length){ list.innerHTML = '<p style="color:#888">Товаров нет</p>'; return; }
+  list.innerHTML = arr.map((p, i) => `
     <div class="product-item">
-      <img src="${p.img||''}">
-      <div style="flex:1"><div style="font-family:'Unbounded'">${p.title}</div><div style="color:#888;font-size:12px">${p.price} • ${p.category}</div></div>
+      <img src="${p.img || ''}">
+      <div style="flex:1">
+        <div style="font-family:'Unbounded'">${p.title}</div>
+        <div style="color:#888;font-size:12px">${p.price} • ${p.category}</div>
+      </div>
       <div>
         <button onclick="editProduct(${i})">✏️</button>
         <button onclick="deleteProduct(${i})">🗑</button>
@@ -179,10 +228,10 @@ function renderProducts(){
   `).join('');
 }
 function renderOrders(){
-  const list=document.getElementById('orders-list');
-  const arr=data.orders||[];
-  if(!arr.length){ list.innerHTML='<p style="color:#888">Заказов нет</p>'; return; }
-  list.innerHTML=arr.map((o,i)=>`
+  const list = document.getElementById('orders-list');
+  const arr = (data && data.orders) || [];
+  if (!arr.length){ list.innerHTML = '<p style="color:#888">Заказов нет</p>'; return; }
+  list.innerHTML = arr.map((o, i) => `
     <div class="order-item">
       <div>#${i+1} ${o.title} — ${o.status}</div>
       <div style="color:#aaa;font-size:13px">${o.desc}</div>
@@ -190,90 +239,98 @@ function renderOrders(){
   `).join('');
 }
 function renderLogs(){
-  const list=document.getElementById('logs-list');
-  if(!logs.length){ list.innerHTML='<p style="color:#888">Логов нет</p>'; return; }
-  list.innerHTML=logs.map(l=>`<div class="log-item"><b>${l.action}</b><div>${l.time} • ${l.ip}</div><div style="font-size:11px;color:#888">${l.device}</div></div>`).join('');
+  const list = document.getElementById('logs-list');
+  if (!logs.length){ list.innerHTML = '<p style="color:#888">Логов нет</p>'; return; }
+  list.innerHTML = logs.map(l => `<div class="log-item"><b>${l.action}</b><div>${l.time} • ${l.ip}</div><div style="font-size:11px;color:#888">${l.device}</div></div>`).join('');
 }
 
 async function uploadMedia(input){
   const file = input.files[0];
-  if(!file) return;
+  if (!file) return;
   document.getElementById('upload-status').innerText = 'Загрузка ' + file.name + '...';
   const reader = new FileReader();
   reader.onload = async () => {
     const base64 = reader.result.split(',')[1];
-    const path = 'media/' + Date.now() + '_' + file.name;
+    const path = 'media/' + Date.now() + '_' + file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
     const res = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${path}`, {
-      method:'PUT',
-      headers:{Authorization:`token ${GITHUB_TOKEN}`,'Content-Type':'application/json'},
-      body:JSON.stringify({message:'Upload media',content:base64,branch:BRANCH})
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${GITHUB_TOKEN}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: 'Upload media', content: base64, branch: BRANCH })
     });
-    if(res.ok){
+    if (res.ok){
       uploadedPath = path;
       document.getElementById('upload-status').innerText = 'Загружено: ' + path;
     } else {
-      document.getElementById('upload-status').innerText = 'Ошибка загрузки';
+      const err = await res.text();
+      document.getElementById('upload-status').innerText = 'Ошибка: HTTP ' + res.status;
+      console.error(err);
     }
   };
   reader.readAsDataURL(file);
 }
 
 async function addProduct(){
-  const title=document.getElementById('new-title').value;
-  const category=document.getElementById('new-category').value;
-  const price=document.getElementById('new-price').value;
-  const desc=document.getElementById('new-desc').value;
-  if(!title||!price) return alert('Заполни название и цену');
+  const title = document.getElementById('new-title').value;
+  const category = document.getElementById('new-category').value;
+  const price = document.getElementById('new-price').value;
+  const desc = document.getElementById('new-desc').value;
+  if (!title || !price) return alert('Заполни название и цену');
+  if (!data) data = { settings:{}, products:[], orders:[] };
   data.products = data.products || [];
   data.products.push({
-    id: title.toLowerCase().replace(/[^a-z0-9]/g,'_'),
+    id: title.toLowerCase().replace(/[^a-z0-9а-яё]/gi, '_') + '_' + Date.now(),
     title, category, price, desc,
-    img: uploadedPath || 'https://picsum.photos/500/300?random='+Math.random(),
+    img: uploadedPath ? `https://raw.githubusercontent.com/${OWNER}/${REPO}/${BRANCH}/${uploadedPath}`
+                      : 'https://picsum.photos/500/300?random=' + Math.random(),
     platform: 'Windows, Android'
   });
   try {
     await saveData();
     uploadedPath = null;
-    document.getElementById('new-title').value='';
-    document.getElementById('new-price').value='';
-    document.getElementById('new-desc').value='';
-    document.getElementById('upload-status').innerText='';
+    document.getElementById('new-title').value = '';
+    document.getElementById('new-price').value = '';
+    document.getElementById('new-desc').value = '';
+    document.getElementById('upload-status').innerText = '';
     renderAll();
     logAction('Добавлен товар: ' + title);
     alert('Товар добавлен!');
-  } catch(e) { alert('Ошибка сохранения: '+e.message); }
+  } catch (e) { alert('Ошибка сохранения: ' + e.message); }
 }
 
 async function deleteProduct(i){
-  if(!confirm('Удалить?'))return;
-  data.products.splice(i,1);
-  try { await saveData(); renderAll(); logAction('Удалён товар'); } catch(e){ alert(e.message); }
+  if (!confirm('Удалить?')) return;
+  data.products.splice(i, 1);
+  try { await saveData(); renderAll(); logAction('Удалён товар'); }
+  catch (e){ alert(e.message); }
 }
 async function editProduct(i){
-  const p=data.products[i];
-  const t=prompt('Название:',p.title); if(t) p.title=t;
-  const pr=prompt('Цена:',p.price); if(pr) p.price=pr;
-  const d=prompt('Описание:',p.desc); if(d) p.desc=d;
-  try { await saveData(); renderAll(); } catch(e){ alert(e.message); }
+  const p = data.products[i];
+  const t = prompt('Название:', p.title); if (t) p.title = t;
+  const pr = prompt('Цена:', p.price); if (pr) p.price = pr;
+  const d = prompt('Описание:', p.desc); if (d) p.desc = d;
+  try { await saveData(); renderAll(); } catch (e){ alert(e.message); }
 }
 async function saveSettings(){
-  data.settings.title=document.getElementById('set-title').value;
-  data.settings.subtitle=document.getElementById('set-subtitle').value;
-  data.settings.hero=document.getElementById('set-hero').value;
-  data.settings.telegram=document.getElementById('set-tg').value;
-  data.settings.tiktok=document.getElementById('set-tt').value;
-  try { await saveData(); alert('Сохранено'); logAction('Настройки сохранены'); } catch(e){ alert(e.message); }
+  if (!data) data = { settings:{}, products:[], orders:[] };
+  data.settings = data.settings || {};
+  data.settings.title    = document.getElementById('set-title').value;
+  data.settings.subtitle = document.getElementById('set-subtitle').value;
+  data.settings.hero     = document.getElementById('set-hero').value;
+  data.settings.telegram = document.getElementById('set-tg').value;
+  data.settings.tiktok   = document.getElementById('set-tt').value;
+  try { await saveData(); alert('Сохранено'); logAction('Настройки сохранены'); }
+  catch (e){ alert(e.message); }
 }
 
 async function getIP(){
-  try{ const r=await fetch('https://api.ipify.org?format=json'); return (await r.json()).ip; }
-  catch{ return 'unknown'; }
+  try { const r = await fetch('https://api.ipify.org?format=json'); return (await r.json()).ip; }
+  catch { return 'unknown'; }
 }
 function logAction(action){
-  getIP().then(ip=>{
-    logs.unshift({time:new Date().toLocaleString('ru-RU'),ip,device:navigator.userAgent,action});
-    if(logs.length>200) logs.pop();
-    localStorage.setItem('zl_logs',JSON.stringify(logs));
+  getIP().then(ip => {
+    logs.unshift({ time: new Date().toLocaleString('ru-RU'), ip, device: navigator.userAgent, action });
+    if (logs.length > 200) logs.pop();
+    localStorage.setItem('zl_logs', JSON.stringify(logs));
     renderLogs();
   });
 }
