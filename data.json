@@ -6,7 +6,24 @@
     "telegram": "https://t.me/+ciGnXQ8etuo3Mzky",
     "tiktok": "https://www.tiktok.com/@zerolag096"
   },
-  "products": [],
+  "products": [
+    {
+      "id": "p_1797751132088",
+      "title": "School boy",
+      "category": "games",
+      "price": "games",
+      "desc": "",
+      "img": "/done",
+      "images": [
+        "/done"
+      ],
+      "platform": "Windows, Android",
+      "hot": false,
+      "sale": false,
+      "salePrice": "",
+      "isNew": true
+    }
+  ],
   "orders": [],
   "logs": [],
   "library": {},
