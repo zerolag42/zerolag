@@ -6,25 +6,7 @@
     "telegram": "https://t.me/+ciGnXQ8etuo3Mzky",
     "tiktok": "https://www.tiktok.com/@zerolag096"
   },
-  "products": [
-    {
-      "id": "p_1797750922085",
-      "title": "писька",
-      "category": "games",
-      "price": "games",
-      "desc": "",
-      "img": "/done",
-      "images": [
-        "/done",
-        "https://api.telegram.org/file/bot9169871602:AAFZpFTnTXfD3DTmy25O9l8-wny54O2fHUM/photos/file_0.jpg"
-      ],
-      "platform": "Windows, Android",
-      "hot": false,
-      "sale": false,
-      "salePrice": "",
-      "isNew": true
-    }
-  ],
+  "products": [],
   "orders": [],
   "logs": [],
   "library": {},
